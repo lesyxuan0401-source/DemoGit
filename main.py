@@ -11,33 +11,75 @@ db.tao_bang()
 cua_so = tk.Tk()
 cua_so.title("Quản lý và phân tích điểm số đại học")
 
+# Mở cửa sổ ở giữa màn hình, kích thước 1000x620, không cho thu nhỏ quá 800x500
+rong, cao = 1000, 620
+x = (cua_so.winfo_screenwidth() - rong) // 2
+y = (cua_so.winfo_screenheight() - cao) // 2
+cua_so.geometry(f"{rong}x{cao}+{x}+{y}")
+cua_so.minsize(800, 500)
+cua_so.configure(bg="#eef2f7")
+
+# Cột 0 giãn theo chiều ngang, hàng 2 (bảng điểm) giãn theo chiều dọc
+cua_so.columnconfigure(0, weight=1)
+cua_so.rowconfigure(2, weight=1)
+
+# ---------- Kiểu dáng (màu sắc, phông chữ) ----------
+kieu = ttk.Style()
+kieu.theme_use("clam")
+kieu.configure("TLabelframe", background="#eef2f7")
+kieu.configure("TLabelframe.Label", background="#eef2f7", foreground="#2b5b8a", font=("Segoe UI", 10, "bold"))
+kieu.configure("TLabel", background="#eef2f7", font=("Segoe UI", 10))
+kieu.configure("TFrame", background="#eef2f7")
+kieu.configure("Treeview", rowheight=28, font=("Segoe UI", 10))
+kieu.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"), background="#2b5b8a", foreground="white")
+kieu.map("Treeview.Heading", background=[("active", "#2b5b8a")])
+
+# ---------- Tiêu đề ----------
+tk.Label(cua_so, text="QUẢN LÝ VÀ PHÂN TÍCH ĐIỂM SỐ ĐẠI HỌC", bg="#2b5b8a", fg="white",
+         font=("Segoe UI", 16, "bold"), pady=14).grid(row=0, column=0, sticky="ew")
+
 # ---------- Phần nhập liệu (Label + Entry) ----------
-khung_nhap = tk.Frame(cua_so)
-khung_nhap.pack(padx=10, pady=10)
+khung_nhap = ttk.LabelFrame(cua_so, text=" Thông tin điểm ")
+khung_nhap.grid(row=1, column=0, sticky="ew", padx=20, pady=(14, 6))
 
 nhan = ["MSSV", "Họ tên", "Môn học", "Điểm (0-10)"]
 o_nhap = []                                   # lưu 4 ô Entry
 for i, ten in enumerate(nhan):
-    tk.Label(khung_nhap, text=ten).grid(row=0, column=i)
-    o = tk.Entry(khung_nhap, width=18)
-    o.grid(row=1, column=i, padx=4)
+    khung_nhap.columnconfigure(i, weight=1)   # 4 cột chia đều chiều ngang
+    ttk.Label(khung_nhap, text=ten).grid(row=0, column=i, sticky="w", padx=8, pady=(8, 0))
+    o = ttk.Entry(khung_nhap, font=("Segoe UI", 11))
+    o.grid(row=1, column=i, sticky="ew", padx=8, pady=(2, 10))
     o_nhap.append(o)
 
 # ---------- Bảng hiển thị (Treeview) ----------
+khung_bang = ttk.Frame(cua_so)
+khung_bang.grid(row=2, column=0, sticky="nsew", padx=20, pady=6)
+khung_bang.columnconfigure(0, weight=1)
+khung_bang.rowconfigure(0, weight=1)
+
 cot = ("id", "mssv", "ho_ten", "mon", "diem")
-bang = ttk.Treeview(cua_so, columns=cot, show="headings", height=12)
-for c, ten in zip(cot, ["ID", "MSSV", "Họ tên", "Môn", "Điểm"]):
+bang = ttk.Treeview(khung_bang, columns=cot, show="headings", height=10)
+rong_cot = [60, 120, 280, 160, 100]
+for c, ten, w in zip(cot, ["ID", "MSSV", "Họ tên", "Môn", "Điểm"], rong_cot):
     bang.heading(c, text=ten)
-    bang.column(c, width=120)
-bang.pack(padx=10)
+    bang.column(c, width=w, anchor="center")
+bang.column("ho_ten", anchor="w")             # họ tên canh trái cho dễ đọc
+bang.tag_configure("le", background="#eaf1f8")  # dòng xen kẽ có màu nền
+bang.tag_configure("chan", background="white")
+
+thanh_cuon = ttk.Scrollbar(khung_bang, orient="vertical", command=bang.yview)
+bang.configure(yscrollcommand=thanh_cuon.set)
+bang.grid(row=0, column=0, sticky="nsew")
+thanh_cuon.grid(row=0, column=1, sticky="ns")
 
 
 def tai_bang():
     """Xóa bảng cũ rồi nạp lại dữ liệu từ SQLite."""
     for dong in bang.get_children():
         bang.delete(dong)
-    for dong in db.lay_tat_ca():
-        bang.insert("", "end", values=dong)
+    for i, dong in enumerate(db.lay_tat_ca()):
+        mau = "le" if i % 2 else "chan"        # tô màu xen kẽ từng dòng
+        bang.insert("", "end", values=dong, tags=(mau,))
 
 
 def lay_du_lieu_nhap():
@@ -105,12 +147,19 @@ def nut_mau():
 bang.bind("<<TreeviewSelect>>", chon_dong)
 
 # ---------- Các nút bấm ----------
-khung_nut = tk.Frame(cua_so)
-khung_nut.pack(pady=10)
-for ten, ham in [("Thêm", nut_them), ("Sửa", nut_sua), ("Xóa", nut_xoa),
-                 ("Thống kê", nut_thong_ke), ("Vẽ biểu đồ", phan_tich.ve_bieu_do),
-                 ("Thêm dữ liệu mẫu", nut_mau)]:
-    tk.Button(khung_nut, text=ten, width=14, command=ham).pack(side="left", padx=4)
+khung_nut = ttk.Frame(cua_so)
+khung_nut.grid(row=3, column=0, sticky="ew", padx=20, pady=(6, 18))
+
+ds_nut = [("Thêm", nut_them, "#2e7d32"), ("Sửa", nut_sua, "#1565c0"), ("Xóa", nut_xoa, "#c62828"),
+          ("Thống kê", nut_thong_ke, "#6a1b9a"), ("Vẽ biểu đồ", phan_tich.ve_bieu_do, "#ef6c00"),
+          ("Thêm dữ liệu mẫu", nut_mau, "#546e7a")]
+for i, (ten, ham, mau) in enumerate(ds_nut):
+    kieu.configure(f"Nut{i}.TButton", background=mau, foreground="white",
+                   font=("Segoe UI", 10, "bold"), padding=9)
+    kieu.map(f"Nut{i}.TButton", background=[("active", mau)])
+    khung_nut.columnconfigure(i, weight=1, uniform="nut")   # 6 nút rộng bằng nhau
+    ttk.Button(khung_nut, text=ten, style=f"Nut{i}.TButton", command=ham).grid(
+        row=0, column=i, sticky="ew", padx=4)
 
 tai_bang()
 cua_so.mainloop()
